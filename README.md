@@ -32,24 +32,19 @@ Pour utiliser un token local, configurer `API_TOKEN` dans `.env` et ajouter `--t
 
 ## 3. GitHub
 
-Créer un dépôt vide sur GitHub, décompresser ce ZIP puis, depuis le dossier `ocr-flask-coolify` :
+Le dépôt de production est `https://github.com/mesutarso/signalement-ocr-finances-`, branche `main`. Le remote `origin` reste celui de Herdys ; les publications de production utilisent le remote `prod` :
 
 ```bash
-git init
-git add .
-git commit -m "API OCR Flask avec Docker et Coolify"
-git branch -M main
-git remote add origin https://github.com/COMPTE/ocr-flask-coolify.git
-git push -u origin main
+git push prod main
 ```
 
 **Sécurité :** le fichier Flask fourni précédemment contenait des clés réelles dans son code. **Révoquer et renouveler ces clés chez Mistral et OpenAI**, puis n'utiliser que les nouvelles valeurs dans Coolify. Ne jamais pousser l'ancien fichier ni un `.env` sur GitHub.
 
 ## 4. Coolify
 
-1. New Resource → Application → sélectionner le dépôt GitHub et la branche `main`.
+1. Dans `TOMBOLA / production`, application `signalements-ocr`, sélectionner le dépôt de production via la GitHub App existante et la branche `main`.
 2. Build Pack / Build Type : **Dockerfile**, chemin `./Dockerfile`.
-3. Exposed port / Port : **5000**. Attacher un domaine et activer HTTPS dans Coolify.
+3. Port interne : **5000**, réseau Docker `coolify`, nom interne `signalements-ocr`. Ne configurer aucun domaine public ni port hôte. Le backend utilise `http://signalements-ocr:5000/ocr` ; seul le frontend de la plateforme est exposé sur Internet.
 4. Dans **Environment Variables** ajouter les variables ci-dessous (runtime) :
 
 ```dotenv
@@ -59,15 +54,16 @@ API_TOKEN=une_longue_valeur_aleatoire
 REQUIRE_API_TOKEN=true
 ```
 
-5. Le `Dockerfile` contient déjà un `HEALTHCHECK` vers **`/health`** sur le port 5000 : Coolify peut utiliser ce contrôle sans `curl`.
-6. Deploy. Après déploiement, tester `https://votre-domaine/health`, puis le POST `/ocr`.
+5. Le `Dockerfile` contient déjà un `HEALTHCHECK` Python vers **`/health`** sur le port 5000. Dans Coolify 4.6, laisser le contrôle HTTP du tableau de bord désactivé pour utiliser ce contrôle natif, sans ajouter `curl`.
+6. Activer **Deploy on push (webhooks)**. Un push sur `main` via `prod` déclenche la construction et le déploiement par la GitHub App. Vérifier le commit et l’état `running:healthy` dans les journaux Coolify.
+7. Depuis le réseau privé, tester `http://signalements-ocr:5000/health`, puis le POST `/ocr`.
 
-Le Dockerfile force `REQUIRE_API_TOKEN=true`. L'endpoint `/ocr` refusera les requêtes si `API_TOKEN` n'est pas défini ou si le header d'autorisation est incorrect. Le `/health` reste public.
+Le Dockerfile force `REQUIRE_API_TOKEN=true`. L'endpoint `/ocr` refusera les requêtes si `API_TOKEN` n'est pas défini ou si le header d'autorisation est incorrect. Le `/health` est sans authentification, mais reste accessible uniquement sur le réseau privé.
 
 ## 5. Appeler l'API en POST (base64 déjà disponible)
 
 ```http
-POST https://votre-domaine/ocr
+POST http://signalements-ocr:5000/ocr
 Content-Type: application/json
 Authorization: Bearer une_longue_valeur_aleatoire
 
@@ -77,7 +73,7 @@ Authorization: Bearer une_longue_valeur_aleatoire
 Commande cURL avec `requete.json` contenant déjà le base64 :
 
 ```bash
-curl -sS -X POST 'https://votre-domaine/ocr' \
+curl -sS -X POST 'http://signalements-ocr:5000/ocr' \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer une_longue_valeur_aleatoire' \
   --data-binary @requete.json
@@ -91,5 +87,5 @@ curl -sS -X POST 'https://votre-domaine/ocr' \
 - `MAX_CONTENT_LENGTH` = 8 Mo pour la requête; image décodée <= 5 Mo.
 - Deux appels Mistral : OCR puis extraction via `mistral-small-latest`; OpenAI : `gpt-4.1-mini` sur l'image.
 - La qualité d'extraction et les références de modèles doivent être testées avec vos clés en production.
-- Activer les protections HTTPS/accès/rate limiting en frontal dans Coolify si service exposé publiquement.
+- L’API reste privée : ne pas lui attribuer de domaine public ou de port hôte.
 - Le code syntaxique et les vérifications hors réseau peuvent être testés localement; un build Docker réel et les appels fournisseurs requièrent un environnement Docker et des clés actives.
