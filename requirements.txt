@@ -1,4 +1,4 @@
 flask>=3.0,<4
 requests>=2.31,<3
-gunicorn>=22,<24
+gunicorn>=27.0.1,<28
 python-dotenv>=1.0,<2
