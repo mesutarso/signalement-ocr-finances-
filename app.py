@@ -3,6 +3,7 @@ import re
 import json
 import base64
 import binascii
+import hmac
 from flask import Flask, request, jsonify
 import requests
 
@@ -111,10 +112,9 @@ def ocr():
     if REQUIRE_API_TOKEN and not API_TOKEN:
         return jsonify({'erreur': 'Configuration serveur: API_TOKEN absent'}), 503
     if API_TOKEN:
-        import hmac
         authorization = request.headers.get('Authorization', '')
-        if not hmac.compare_digest(authorization, 'Bearer ' + API_TOKEN):
-            return jsonify({'erreur': 'Non autorise'}), 
+        if not hmac.compare_digest(authorization.encode('utf-8'), ('Bearer ' + API_TOKEN).encode('utf-8')):
+            return jsonify({'erreur': 'Non autorise'}), 401
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return jsonify({'erreur': 'Corps JSON requis'}), 400
